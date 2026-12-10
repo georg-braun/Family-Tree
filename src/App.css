@@ -20,9 +20,9 @@ div[name="outer-box"] {
   margin: auto !important;
 }
 
-#graph svg {
+#graph .rd3t-svg {
   width: 100%;
-  height: 90vh;
+  height: 100%;
 }
 
 div[class^="fullscreeen"] svg {

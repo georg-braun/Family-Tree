@@ -10,6 +10,8 @@ Auch in dem hier entwickelten Stammbaum ist es nur möglich eine Familienseite d
 
 Die für die Darstellung notwendigen Daten sind in der Datei `src/FamilyData.json` gepflegt und persistiert. Es ist zwar möglich zur Laufzeit die Datenbasis anzupassen, jedoch findet keine Persistierung dieser Änderungen statt.
 
+Nach einem Wechsel des Stammbaums wird die neue Hierarchie automatisch im sichtbaren Bereich zentriert. Über das Suchfeld oben links lässt sich nach Personen suchen; die Ansicht springt zur gefundenen Person. Liegt die Person nicht im aktuellen Stammbaum, wird der passende Stammbaum neu aufgebaut.
+
 ### Personen-Daten
 
 Jede Person benötigt `id`, `name` und `gender`. Optional können weitere Angaben hinterlegt werden, die in der Personen-Kachel angezeigt werden:

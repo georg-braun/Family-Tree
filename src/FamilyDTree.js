@@ -1,5 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Tree from "react-d3-tree";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faSearch } from "@fortawesome/free-solid-svg-icons";
 import "./FamilyDTree.css";
 
 const NODE_WIDTH = 160;
@@ -81,6 +89,52 @@ function getInitials(firstName, lastName) {
     .trim()
     .charAt(0)}`;
   return initials.toUpperCase() || "?";
+}
+
+/**
+ * Returns the center of the part of `container` that is currently visible in
+ * the browser viewport, in coordinates relative to the container.
+ */
+function getVisibleCenter(container) {
+  const rect = container.getBoundingClientRect();
+  const visibleTop = Math.max(rect.top, 0);
+  const visibleBottom = Math.min(rect.bottom, window.innerHeight);
+  const visibleLeft = Math.max(rect.left, 0);
+  const visibleRight = Math.min(rect.right, window.innerWidth);
+
+  const hasVisibleArea =
+    visibleBottom > visibleTop && visibleRight > visibleLeft;
+
+  return {
+    x: hasVisibleArea
+      ? (visibleLeft + visibleRight) / 2 - rect.left
+      : rect.width / 2,
+    y: hasVisibleArea
+      ? (visibleTop + visibleBottom) / 2 - rect.top
+      : rect.height / 2,
+  };
+}
+
+function parseTranslate(transform) {
+  const match = (transform || "").match(
+    /translate\(\s*([-\d.eE]+)[,\s]+([-\d.eE]+)\s*\)/
+  );
+  return match
+    ? { x: parseFloat(match[1]), y: parseFloat(match[2]) }
+    : null;
+}
+
+function parseTranslateAndScale(transform) {
+  const match = (transform || "").match(
+    /translate\(\s*([-\d.eE]+)[,\s]+([-\d.eE]+)\s*\)\s*scale\(\s*([-\d.eE]+)\s*\)/
+  );
+  return match
+    ? {
+        x: parseFloat(match[1]),
+        y: parseFloat(match[2]),
+        scale: parseFloat(match[3]),
+      }
+    : null;
 }
 
 function getPersonFields(person, personsById) {
@@ -313,9 +367,38 @@ function FamilyNode({ nodeDatum, onNodeClick, onSpouseClick }) {
 
 const INITIAL_ZOOM = 0.7;
 
+function getDisplayName(person) {
+  return (
+    [person.firstName, person.lastName].filter(Boolean).join(" ") ||
+    person.name ||
+    ""
+  );
+}
+
+function getDateRange(person) {
+  const birth = formatDate(person.birthDate ?? person.geburtsdatum);
+  const death = formatDate(person.deathDate ?? person.sterbedatum);
+
+  if (birth === "–" && death === "–") {
+    return "";
+  }
+
+  return `${birth} – ${death}`;
+}
+
 function FamilyDTree({ data, persons, height, onNodeClick }) {
   const containerRef = useRef(null);
-  const [translate, setTranslate] = useState({ x: 0, y: 0 });
+  const pendingFocusRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  const [view, setView] = useState({
+    zoom: INITIAL_ZOOM,
+    translate: { x: 0, y: 0 },
+  });
+  const [treeKey, setTreeKey] = useState(0);
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [pendingFocusId, setPendingFocusId] = useState(null);
 
   const personsById = useMemo(() => {
     const map = new Map();
@@ -330,31 +413,191 @@ function FamilyDTree({ data, persons, height, onNodeClick }) {
     [data, personsById]
   );
 
-  // Keep the root node horizontally centered when the container size changes.
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) {
-      return;
+  const searchResults = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase("de");
+    if (needle.length < 2) {
+      return [];
     }
 
-    const updateTranslate = () => {
-      const { width } = container.getBoundingClientRect();
-      if (width > 0) {
-        setTranslate({ x: width / 2, y: 60 });
+    return (persons || [])
+      .filter((person) => {
+        if (!person.name) {
+          return false;
+        }
+        const haystack = [person.name, person.firstName, person.lastName]
+          .filter(Boolean)
+          .join(" ")
+          .toLocaleLowerCase("de");
+        return haystack.includes(needle);
+      })
+      .slice(0, 10);
+  }, [persons, query]);
+
+  /**
+   * Centers a person tile in the currently visible part of the tree container.
+   * Returns false if the person is not part of the rendered tree.
+   */
+  const centerOnPerson = useCallback((personId) => {
+    const container = containerRef.current;
+    if (!container) {
+      return false;
+    }
+
+    const element = container.querySelector(
+      `[data-person-id="${personId}"]`
+    );
+    const nodeElement = element && element.closest("g[id]");
+    const treeElement = container.querySelector(".rd3t-g");
+
+    if (!element || !nodeElement || !treeElement) {
+      return false;
+    }
+
+    const nodePosition = parseTranslate(
+      nodeElement.getAttribute("transform")
+    );
+    const currentView = parseTranslateAndScale(
+      treeElement.getAttribute("transform")
+    );
+
+    if (!nodePosition || !currentView) {
+      return false;
+    }
+
+    let localCenter = { x: 0, y: 0 };
+    try {
+      const bbox = element.getBBox();
+      localCenter = {
+        x: bbox.x + bbox.width / 2,
+        y: bbox.y + bbox.height / 2,
+      };
+    } catch (error) {
+      // Ignore and use the node origin as fallback.
+    }
+
+    const center = getVisibleCenter(container);
+    const scale = Math.min(Math.max(currentView.scale, 0.8), 1.5);
+
+    setView({
+      zoom: scale,
+      translate: {
+        x: center.x - (nodePosition.x + localCenter.x) * scale,
+        y: center.y - (nodePosition.y + localCenter.y) * scale,
+      },
+    });
+
+    return true;
+  }, []);
+
+  const focusPerson = useCallback(
+    (person) => {
+      const id = String(person.id);
+
+      if (centerOnPerson(id)) {
+        pendingFocusRef.current = null;
+        setPendingFocusId(null);
+        return;
+      }
+
+      // The person is not part of the current tree: build the tree for this
+      // person first and center on them once it has been rendered.
+      pendingFocusRef.current = id;
+      setPendingFocusId(id);
+      if (onNodeClick) {
+        onNodeClick(person.name, { id: person.id });
+      }
+    },
+    [centerOnPerson, onNodeClick]
+  );
+
+  // Whenever a new hierarchy is built, reset the view so that its root is
+  // centered in the visible area.
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return undefined;
+    }
+
+    if (pendingFocusRef.current === null) {
+      const center = getVisibleCenter(container);
+      setView({
+        zoom: INITIAL_ZOOM,
+        translate: { x: center.x, y: center.y },
+      });
+      setTreeKey((key) => key + 1);
+    }
+
+    const recenterRoot = () => {
+      if (pendingFocusRef.current !== null) {
+        return;
+      }
+      const center = getVisibleCenter(container);
+      setView((current) => ({
+        ...current,
+        translate: { x: center.x, y: center.y },
+      }));
+    };
+
+    let resizeObserver;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(recenterRoot);
+      resizeObserver.observe(container);
+    } else {
+      window.addEventListener("resize", recenterRoot);
+    }
+
+    return () => {
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      } else {
+        window.removeEventListener("resize", recenterRoot);
+      }
+    };
+  }, [treeData]);
+
+  // Center on a person after the tree for them has been built.
+  useLayoutEffect(() => {
+    if (pendingFocusId === null) {
+      return undefined;
+    }
+
+    let frame;
+    let attempts = 0;
+
+    const tryFocus = () => {
+      if (centerOnPerson(pendingFocusId)) {
+        pendingFocusRef.current = null;
+        setPendingFocusId(null);
+        return;
+      }
+
+      attempts += 1;
+      if (attempts < 60) {
+        frame = window.requestAnimationFrame(tryFocus);
+        return;
+      }
+
+      pendingFocusRef.current = null;
+      setPendingFocusId(null);
+
+      const container = containerRef.current;
+      if (container) {
+        const center = getVisibleCenter(container);
+        setView({
+          zoom: INITIAL_ZOOM,
+          translate: { x: center.x, y: center.y },
+        });
+        setTreeKey((key) => key + 1);
       }
     };
 
-    updateTranslate();
-
-    if (typeof ResizeObserver !== "undefined") {
-      const resizeObserver = new ResizeObserver(updateTranslate);
-      resizeObserver.observe(container);
-      return () => resizeObserver.disconnect();
-    }
-
-    window.addEventListener("resize", updateTranslate);
-    return () => window.removeEventListener("resize", updateTranslate);
-  }, []);
+    tryFocus();
+    return () => {
+      if (frame) {
+        window.cancelAnimationFrame(frame);
+      }
+    };
+  }, [pendingFocusId, treeData, centerOnPerson]);
 
   const handleNodeClick = useCallback(
     (node) => {
@@ -383,9 +626,37 @@ function FamilyDTree({ data, persons, height, onNodeClick }) {
     [handleSpouseClick]
   );
 
-  if (treeData.length === 0) {
-    return <div id="graph" className="family-tree-container" />;
-  }
+  const handleQueryChange = (event) => {
+    setQuery(event.target.value);
+    setSearchOpen(true);
+  };
+
+  const closeSearch = () => {
+    setSearchOpen(false);
+    if (searchInputRef.current) {
+      searchInputRef.current.blur();
+    }
+  };
+
+  const handleSearchKeyDown = (event) => {
+    if (event.key === "Escape") {
+      closeSearch();
+      return;
+    }
+
+    if (event.key === "Enter" && searchResults.length > 0) {
+      event.preventDefault();
+      focusPerson(searchResults[0]);
+      setQuery("");
+      closeSearch();
+    }
+  };
+
+  const handleResultClick = (person) => {
+    focusPerson(person);
+    setQuery("");
+    closeSearch();
+  };
 
   return (
     <div
@@ -394,19 +665,79 @@ function FamilyDTree({ data, persons, height, onNodeClick }) {
       ref={containerRef}
       style={height ? { height } : undefined}
     >
-      <Tree
-        data={treeData}
-        orientation="vertical"
-        pathFunc="step"
-        collapsible={false}
-        nodeSize={{ x: 360, y: 190 }}
-        separation={{ siblings: 1, nonSiblings: 1.4 }}
-        translate={translate}
-        zoom={INITIAL_ZOOM}
-        scaleExtent={{ min: 0.02, max: 2 }}
-        onNodeClick={handleNodeClick}
-        renderCustomNodeElement={renderCustomNodeElement}
-      />
+      <div className="family-tree-search">
+        <div className="family-tree-search-field">
+          <FontAwesomeIcon
+            icon={faSearch}
+            className="family-tree-search-icon"
+          />
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={query}
+            onChange={handleQueryChange}
+            onFocus={() => setSearchOpen(true)}
+            onBlur={() =>
+              window.setTimeout(() => setSearchOpen(false), 150)
+            }
+            onKeyDown={handleSearchKeyDown}
+            placeholder="Person suchen…"
+            aria-label="Person suchen"
+            autoComplete="off"
+          />
+        </div>
+
+        {searchOpen && query.trim().length >= 2 && (
+          <div className="family-tree-search-results" role="listbox">
+            {searchResults.length === 0 ? (
+              <div className="family-tree-search-empty">
+                Keine Person gefunden
+              </div>
+            ) : (
+              searchResults.map((person) => {
+                const dateRange = getDateRange(person);
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    role="option"
+                    aria-selected="false"
+                    className="family-tree-search-result"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => handleResultClick(person)}
+                  >
+                    <span className="family-tree-search-name">
+                      {getDisplayName(person)}
+                    </span>
+                    {dateRange && (
+                      <span className="family-tree-search-dates">
+                        {dateRange}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        )}
+      </div>
+
+      {treeData.length > 0 && (
+        <Tree
+          key={treeKey}
+          data={treeData}
+          orientation="vertical"
+          pathFunc="step"
+          collapsible={false}
+          nodeSize={{ x: 360, y: 190 }}
+          separation={{ siblings: 1, nonSiblings: 1.4 }}
+          translate={view.translate}
+          zoom={view.zoom}
+          scaleExtent={{ min: 0.02, max: 2 }}
+          onNodeClick={handleNodeClick}
+          renderCustomNodeElement={renderCustomNodeElement}
+        />
+      )}
     </div>
   );
 }

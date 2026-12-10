@@ -1,8 +1,110 @@
 /* Container of the react-d3-tree instance */
 .family-tree-container {
+  position: relative;
   width: 100%;
   height: 90vh;
   background: #f8fafc;
+}
+
+/* Person search */
+.family-tree-search {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 20;
+  width: min(320px, calc(100% - 32px));
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+}
+
+.family-tree-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+.family-tree-search-field:focus-within {
+  border-color: #7c3aed;
+  box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+}
+
+.family-tree-search-icon {
+  width: 13px;
+  height: 13px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.family-tree-search-field input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #0f172a;
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.family-tree-search-field input::placeholder {
+  color: #94a3b8;
+}
+
+.family-tree-search-results {
+  margin-top: 6px;
+  padding: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+}
+
+.family-tree-search-result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.family-tree-search-result:hover,
+.family-tree-search-result:focus-visible {
+  background: #f1f5f9;
+  outline: none;
+}
+
+.family-tree-search-name {
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.family-tree-search-dates {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.family-tree-search-empty {
+  padding: 10px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.family-tree-container svg {
+  display: block;
 }
 
 /* A person tile inside the tree */
