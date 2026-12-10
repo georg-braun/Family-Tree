@@ -67,7 +67,6 @@ class App extends React.Component {
           data={this.state.familyRelations}
           onNodeClick={this.handleNodeClick}
           height={window.innerHeight}
-          width="600"
         />
       </div>
     );
