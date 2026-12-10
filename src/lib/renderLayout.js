@@ -62,6 +62,9 @@ export function getLayoutBounds(nodes, focusId) {
     if (node.type === "person" && node.id === focusId) {
       return;
     }
+    if (node.y === 0) {
+      return;
+    }
     const halfHeight = getNodeHeight(node) / 2;
     minY = Math.min(minY, node.y - halfHeight);
     maxY = Math.max(maxY, node.y + halfHeight);
@@ -143,6 +146,35 @@ export function layoutRenderModel(model) {
 
   collect(descendantRoot, getDescendantChildren, "descendant");
   collect(ancestorRoot, getAncestorChildren, "ancestor");
+
+  // Siblings of the focus person are children of the same parent union. They
+  // share the focus generation and are placed alternately to the left/right.
+  if (model.focus.parentUnion && (model.siblings || []).length > 0) {
+    (model.siblings || []).forEach((person, index) => {
+      const distance = Math.floor(index / 2) + 1;
+      const direction = index % 2 === 0 ? -1 : 1;
+      const siblingNode = {
+        type: "person",
+        key: `sibling-person-${person.id}`,
+        id: String(person.id),
+        person,
+        x: direction * distance * X_SPACING,
+        y: 0,
+        isSibling: true,
+      };
+
+      nodes.push({ node: siblingNode, tree: "sibling" });
+      links.push({
+        source: model.focus.parentUnion,
+        target: siblingNode,
+        tree: "sibling",
+      });
+
+      if (!positions.has(siblingNode.id)) {
+        positions.set(siblingNode.id, { x: siblingNode.x, y: siblingNode.y });
+      }
+    });
+  }
 
   return { nodes, links, positions };
 }

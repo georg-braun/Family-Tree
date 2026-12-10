@@ -78,6 +78,40 @@ describe("family graph", () => {
     expect(partnerUnions[0].x).not.toBe(partnerUnions[1].x);
   });
 
+  test("siblings from the same parent union are placed next to the focus", () => {
+    const graph = {
+      persons: [
+        { id: 1, name: "Fokus", gender: "man" },
+        { id: 2, name: "Mutter", gender: "woman" },
+        { id: 3, name: "Vater", gender: "man" },
+        { id: 10, name: "Bruder", gender: "man" },
+        { id: 11, name: "Schwester", gender: "woman" },
+      ],
+      connections: [
+        { partner1Id: 2, partner2Id: 3, childrenIds: [1, 10, 11] },
+      ],
+    };
+
+    const model = buildRenderModel(graph, 1);
+    expect(model.siblings.map((person) => person.id)).toEqual(["10", "11"]);
+
+    const layout = layoutRenderModel(model);
+    const brother = layout.positions.get("10");
+    const sister = layout.positions.get("11");
+
+    expect(brother.y).toBe(0);
+    expect(sister.y).toBe(0);
+    expect(brother.x).not.toBe(sister.x);
+    expect(
+      layout.links.some(
+        (link) =>
+          link.target.id === "10" &&
+          link.source.type === "union" &&
+          link.source.kind === "ancestor"
+      )
+    ).toBe(true);
+  });
+
   test("cycles do not break the render model", () => {
     const cyclicGraph = {
       persons: [

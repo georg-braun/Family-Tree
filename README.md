@@ -68,6 +68,7 @@ Der Graph aus `persons` und `connections` ist die einzige persistierte Struktur.
 
 - Vorfahren: Eltern, Großeltern, … (nach oben)
 - Fokus-Person: Ursprung der Darstellung
+- Geschwister: weitere Kinder derselben Eltern-Verbindung (auf der Fokus-Ebene)
 - Nachkommen: Kinder, Enkel, … (nach unten)
 - Partnerschaften: als kompakte Union-Knoten zwischen Person und Kindern
 

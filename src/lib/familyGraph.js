@@ -169,6 +169,18 @@ export function buildRenderModel(graph, focusPersonId) {
 
   const path = new Set([focusId]);
   const parentUnion = index.parentUnionByChild.get(focusId);
+  const ancestorUnion = parentUnion
+    ? buildAncestorUnion(parentUnion, focusId, index, path)
+    : null;
+
+  const siblings =
+    parentUnion && ancestorUnion
+      ? parentUnion.childrenIds
+          .filter((childId) => childId !== focusId)
+          .map((childId) => index.personsById.get(childId))
+          .filter(Boolean)
+          .map(getPersonDetails)
+      : [];
 
   return {
     focusId,
@@ -177,13 +189,12 @@ export function buildRenderModel(graph, focusPersonId) {
       key: `focus-person-${focusId}`,
       id: focusId,
       person: getPersonDetails(focusPerson),
-      parentUnion: parentUnion
-        ? buildAncestorUnion(parentUnion, focusId, index, path)
-        : null,
+      parentUnion: ancestorUnion,
       unions: (index.unionsByPerson.get(focusId) || [])
         .map((union) => buildDescendantUnion(union, focusId, index, path))
         .filter((union) => union.partner || union.children.length > 0),
     },
+    siblings,
     personsById: index.personsById,
   };
 }
