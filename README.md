@@ -10,6 +10,25 @@ Auch in dem hier entwickelten Stammbaum ist es nur möglich eine Familienseite d
 
 Die für die Darstellung notwendigen Daten sind in der Datei `src/FamilyData.json` gepflegt und persistiert. Es ist zwar möglich zur Laufzeit die Datenbasis anzupassen, jedoch findet keine Persistierung dieser Änderungen statt.
 
+### Personen-Daten
+
+Jede Person benötigt `id`, `name` und `gender`. Optional können weitere Angaben hinterlegt werden, die in der Personen-Kachel angezeigt werden:
+
+```json
+{
+  "id": 0,
+  "name": "Otmar Braun",
+  "firstName": "Otmar",
+  "lastName": "Braun",
+  "birthDate": "1940-03-12",
+  "deathDate": "2001-05-04",
+  "gender": "man"
+}
+```
+
+- `firstName` / `lastName` sind optional. Fehlen sie, werden sie aus `name` abgeleitet (z. B. `"Renate geb. Rosarius"` → Vorname `Renate`, Nachname `Rosarius`).
+- `birthDate` / `deathDate` sind optional. ISO-Daten (`YYYY-MM-DD`) werden als `DD.MM.YYYY` angezeigt; fehlende Werte erscheinen als `–`. Alternativ werden `geburtsdatum` / `sterbedatum` akzeptiert.
+
 ## Technische Details
 
 ### Verwendete Komponenten

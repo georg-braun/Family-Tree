@@ -65,6 +65,7 @@ class App extends React.Component {
       <div className="center-text fullscreen">
         <FamilyDTree
           data={this.state.familyRelations}
+          persons={FamilyGraphData.persons}
           onNodeClick={this.handleNodeClick}
           height={window.innerHeight}
         />

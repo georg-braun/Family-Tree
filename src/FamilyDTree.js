@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Tree from "react-d3-tree";
 import "./FamilyDTree.css";
 
-const NODE_WIDTH = 150;
-const NODE_HEIGHT = 54;
-const SPOUSE_GAP = 24;
-const MAX_NAME_CHARS = 17;
+const NODE_WIDTH = 160;
+const NODE_HEIGHT = 108;
+const SPOUSE_GAP = 28;
+const CARD_PADDING = 14;
 
 const isAlternativeRoot = (gender = "") =>
   gender.indexOf("-alternativeRoot") !== -1;
@@ -13,37 +13,90 @@ const isAlternativeRoot = (gender = "") =>
 const baseGender = (gender = "") =>
   gender.replace("-alternativeRoot", "") || "unknown";
 
+const truncate = (value, maxChars) => {
+  const text = String(value || "");
+  return text.length > maxChars ? text.slice(0, maxChars - 1) + "…" : text;
+};
+
 /**
- * Splits a (possibly long) name into at most `maxLines` lines so that it fits
- * into a node box.
+ * Formats dates as `dd.mm.yyyy` when an ISO date (`yyyy-mm-dd`) is provided.
+ * Any other non-empty string is displayed unchanged.
  */
-function splitName(name, maxChars = MAX_NAME_CHARS, maxLines = 2) {
-  const words = String(name || "").split(/\s+/).filter(Boolean);
-  const lines = [];
-  let currentLine = "";
-
-  words.forEach((word) => {
-    const candidate = currentLine ? `${currentLine} ${word}` : word;
-    if (candidate.length > maxChars && currentLine) {
-      lines.push(currentLine);
-      currentLine = word;
-    } else {
-      currentLine = candidate;
-    }
-  });
-
-  if (currentLine) {
-    lines.push(currentLine);
+function formatDate(value) {
+  if (value === undefined || value === null || value === "") {
+    return "–";
   }
 
-  if (lines.length > maxLines) {
-    const shortened = lines.slice(0, maxLines);
-    shortened[maxLines - 1] =
-      shortened[maxLines - 1].slice(0, maxChars - 1) + "…";
-    return shortened;
+  const text = String(value).trim();
+  if (!text) {
+    return "–";
   }
 
-  return lines;
+  const isoDate = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoDate) {
+    return `${isoDate[3]}.${isoDate[2]}.${isoDate[1]}`;
+  }
+
+  return text;
+}
+
+/**
+ * Uses explicit `firstName`/`lastName` fields when available and otherwise
+ * derives both parts from the full name.
+ */
+function splitName(fullName, person) {
+  if (person && (person.firstName || person.lastName)) {
+    return {
+      firstName: person.firstName || "",
+      lastName: person.lastName || "",
+    };
+  }
+
+  const name = String(fullName || "")
+    .trim()
+    .replace(/\s+/g, " ");
+
+  if (!name) {
+    return { firstName: "Unbekannt", lastName: "" };
+  }
+
+  const parts = name.split(" ");
+  const bornIndex = parts.findIndex((part) => /^gebi?\.?$/i.test(part));
+
+  if (bornIndex > 0) {
+    return {
+      firstName: parts.slice(0, bornIndex).join(" "),
+      lastName: parts.slice(bornIndex + 1).join(" "),
+    };
+  }
+
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(" "),
+  };
+}
+
+function getInitials(firstName, lastName) {
+  const initials = `${(firstName || "").trim().charAt(0)}${(lastName || "")
+    .trim()
+    .charAt(0)}`;
+  return initials.toUpperCase() || "?";
+}
+
+function getPersonFields(person, personsById) {
+  const rawId =
+    person.extra && person.extra.id !== undefined ? person.extra.id : "";
+  const record = personsById.get(String(rawId)) || {};
+  const names = splitName(person.name || record.name, record);
+
+  return {
+    id: String(rawId),
+    gender: person.class || record.gender || "unknown",
+    firstName: names.firstName,
+    lastName: names.lastName,
+    birthDate: formatDate(record.birthDate ?? record.geburtsdatum),
+    deathDate: formatDate(record.deathDate ?? record.sterbedatum),
+  };
 }
 
 /**
@@ -53,19 +106,29 @@ function splitName(name, maxChars = MAX_NAME_CHARS, maxLines = 2) {
  * A person and their spouse are represented by one node: the spouse is stored
  * in the node attributes and rendered next to the person by `FamilyNode`.
  */
-function toRawNodeDatum(person) {
+function toRawNodeDatum(person, personsById) {
   const marriages = person.marriages || [];
   const spouse = marriages.length > 0 ? marriages[0].spouse : undefined;
+  const fields = getPersonFields(person, personsById);
 
   const attributes = {
-    id: String(person.extra ? person.extra.id : ""),
-    gender: person.class || "unknown",
+    id: fields.id,
+    gender: fields.gender,
+    firstName: fields.firstName,
+    lastName: fields.lastName,
+    birthDate: fields.birthDate,
+    deathDate: fields.deathDate,
   };
 
   if (spouse) {
-    attributes.spouseId = String(spouse.extra ? spouse.extra.id : "");
+    const spouseFields = getPersonFields(spouse, personsById);
+    attributes.spouseId = spouseFields.id;
     attributes.spouseName = spouse.name || "";
-    attributes.spouseGender = spouse.class || "unknown";
+    attributes.spouseGender = spouseFields.gender;
+    attributes.spouseFirstName = spouseFields.firstName;
+    attributes.spouseLastName = spouseFields.lastName;
+    attributes.spouseBirthDate = spouseFields.birthDate;
+    attributes.spouseDeathDate = spouseFields.deathDate;
   }
 
   return {
@@ -73,46 +136,112 @@ function toRawNodeDatum(person) {
     attributes,
     children: marriages.reduce(
       (children, marriage) =>
-        children.concat((marriage.children || []).map(toRawNodeDatum)),
+        children.concat(
+          (marriage.children || []).map((child) =>
+            toRawNodeDatum(child, personsById)
+          )
+        ),
       []
     ),
   };
 }
 
-function PersonBox({ name, gender, x, isRoot, isSpouse, onClick }) {
-  const lines = splitName(name);
-  const centerX = x + NODE_WIDTH / 2;
-  const firstLineY =
-    -((lines.length - 1) * 8) - 4 + (lines.length > 1 ? 6 : 0);
+function PersonCard({
+  personId,
+  firstName,
+  lastName,
+  gender,
+  birthDate,
+  deathDate,
+  x,
+  isRoot,
+  isAlternativeRoot,
+  onClick,
+}) {
+  const genderClass = baseGender(gender);
+  const top = -NODE_HEIGHT / 2;
+  const avatarCx = x + 30;
+  const avatarCy = top + 30;
+  const textX = x + 52;
+  const innerX = x + CARD_PADDING;
+  const dividerY = top + 58;
 
   const className = [
     "family-node-box",
-    baseGender(gender),
+    genderClass,
     isRoot ? "root" : "",
-    isAlternativeRoot(gender) ? "alternative-root" : "",
+    isAlternativeRoot ? "alternative-root" : "",
   ]
     .filter(Boolean)
     .join(" ");
 
   return (
-    <g className="family-node-person" onClick={onClick}>
+    <g
+      className="family-node-person"
+      data-person-id={personId}
+      onClick={onClick}
+    >
       <rect
         className={className}
         x={x}
-        y={-NODE_HEIGHT / 2}
+        y={top}
         width={NODE_WIDTH}
         height={NODE_HEIGHT}
-        rx={3}
-        ry={3}
+        rx={12}
+        ry={12}
       />
-      <text className="family-node-label" x={centerX} y={firstLineY}>
-        {lines.map((line, index) => (
-          <tspan key={line + index} x={centerX} dy={index === 0 ? 0 : 16}>
-            {line}
-          </tspan>
-        ))}
+
+      <rect
+        className={`family-node-accent ${genderClass}`}
+        x={x + 1}
+        y={top + 1}
+        width={4}
+        height={NODE_HEIGHT - 2}
+        rx={2}
+        ry={2}
+      />
+
+      <circle
+        className={`family-node-avatar ${genderClass}`}
+        cx={avatarCx}
+        cy={avatarCy}
+        r={14}
+      />
+      <text
+        className={`family-node-initials ${genderClass}`}
+        x={avatarCx}
+        y={avatarCy}
+        dy="0.35em"
+        textAnchor="middle"
+      >
+        {getInitials(firstName, lastName)}
       </text>
-      {isSpouse && isAlternativeRoot(gender) && (
+
+      <text className="family-node-name" x={textX} y={top + 24}>
+        {truncate(firstName || "Unbekannt", 14)}
+      </text>
+      <text className="family-node-surname" x={textX} y={top + 40}>
+        {truncate(lastName, 16)}
+      </text>
+
+      <line
+        className="family-node-divider"
+        x1={innerX}
+        y1={dividerY}
+        x2={x + NODE_WIDTH - CARD_PADDING}
+        y2={dividerY}
+      />
+
+      <text className="family-node-date" x={innerX} y={dividerY + 21}>
+        <tspan className="family-node-date-label">geb.</tspan>
+        <tspan dx="5">{truncate(birthDate, 14)}</tspan>
+      </text>
+      <text className="family-node-date" x={innerX} y={dividerY + 39}>
+        <tspan className="family-node-date-label">†</tspan>
+        <tspan dx="5">{truncate(deathDate, 14)}</tspan>
+      </text>
+
+      {isAlternativeRoot && (
         <title>
           Für diese Person sind weitere Elterninformationen hinterlegt.
         </title>
@@ -131,30 +260,47 @@ function FamilyNode({ nodeDatum, onNodeClick, onSpouseClick }) {
   return (
     <g className="family-node">
       {hasSpouse && (
-        <line
-          className="family-node-marriage"
-          x1={startX + NODE_WIDTH}
-          y1={0}
-          x2={spouseX}
-          y2={0}
-        />
+        <g className="family-node-marriage">
+          <line
+            x1={startX + NODE_WIDTH}
+            y1={0}
+            x2={spouseX}
+            y2={0}
+          />
+          <circle
+            cx={startX + NODE_WIDTH + SPOUSE_GAP / 2}
+            cy={0}
+            r={2.5}
+          />
+        </g>
       )}
-      <PersonBox
-        name={nodeDatum.name}
+
+      <PersonCard
+        personId={attributes.id}
+        firstName={attributes.firstName}
+        lastName={attributes.lastName}
         gender={attributes.gender}
+        birthDate={attributes.birthDate}
+        deathDate={attributes.deathDate}
         x={startX}
         isRoot={nodeDatum.__rd3t.depth === 0}
+        isAlternativeRoot={isAlternativeRoot(attributes.gender)}
         onClick={(event) => {
           event.stopPropagation();
           onNodeClick(event);
         }}
       />
+
       {hasSpouse && (
-        <PersonBox
-          name={attributes.spouseName}
+        <PersonCard
+          personId={attributes.spouseId}
+          firstName={attributes.spouseFirstName}
+          lastName={attributes.spouseLastName}
           gender={attributes.spouseGender}
+          birthDate={attributes.spouseBirthDate}
+          deathDate={attributes.spouseDeathDate}
           x={spouseX}
-          isSpouse
+          isAlternativeRoot={isAlternativeRoot(attributes.spouseGender)}
           onClick={(event) => {
             event.stopPropagation();
             onSpouseClick(attributes.spouseId, attributes.spouseName);
@@ -167,11 +313,22 @@ function FamilyNode({ nodeDatum, onNodeClick, onSpouseClick }) {
 
 const INITIAL_ZOOM = 0.7;
 
-function FamilyDTree({ data, height, onNodeClick }) {
+function FamilyDTree({ data, persons, height, onNodeClick }) {
   const containerRef = useRef(null);
   const [translate, setTranslate] = useState({ x: 0, y: 0 });
 
-  const treeData = useMemo(() => (data || []).map(toRawNodeDatum), [data]);
+  const personsById = useMemo(() => {
+    const map = new Map();
+    (persons || []).forEach((person) => {
+      map.set(String(person.id), person);
+    });
+    return map;
+  }, [persons]);
+
+  const treeData = useMemo(
+    () => (data || []).map((person) => toRawNodeDatum(person, personsById)),
+    [data, personsById]
+  );
 
   // Keep the root node horizontally centered when the container size changes.
   useEffect(() => {
