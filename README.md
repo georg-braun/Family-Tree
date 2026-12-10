@@ -33,6 +33,12 @@ Jede Person benötigt `id`, `name` und `gender`. Optional können weitere Angabe
 
 ## Technische Details
 
+### Projektstruktur
+
+- `src/components/` – React-Komponenten: `Header`, `HelpDialog`, `FamilyTree`, `FamilyNode`, `PersonCard` und `PersonSearch`
+- `src/hooks/` – `useTreeViewport` für Zentrierung, Zoom und Fokus auf Personen
+- `src/lib/` – Hilfsfunktionen für Personendaten, Layout und Baum-Viewport
+
 ### Verwendete Komponenten
 
 Im Kern der Anwendung wird die Visualisierungsbibliothek D3 für die Darstellung des Baums genutzt. Die Darstellung erfolgt mit der React-Komponente react-d3-tree (https://github.com/bkrem/react-d3-tree), die auf D3 aufsetzt.

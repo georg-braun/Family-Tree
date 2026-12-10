@@ -1,59 +1,23 @@
-import React, { useState } from "react";
-import Navbar from "react-bootstrap/Navbar";
+import React, { useCallback, useState } from "react";
 import Button from "react-bootstrap/Button";
 import Modal from "react-bootstrap/Modal";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {
-  faTree,
-  faCode,
-  faQuestionCircle
-} from "@fortawesome/free-solid-svg-icons";
-
-class Header extends React.Component {
-  showHelpClick(event) {
-    console.log("HELP");
-  }
-
-  render() {
-    return (
-      <Navbar expand="md" bg="dark">
-
-        <Navbar.Brand>
-          <span className="white-icon">
-            <FontAwesomeIcon size="2x" icon={faTree} />{" "}
-          </span>
-          <span className="title">Familienstammbaum</span>
-        </Navbar.Brand>
-        <Navbar.Toggle aria-controls="basic-navbar-nav" className="navbar-dark" />
-
-
-        <Navbar.Collapse id="basic-navbar-nav" className="justify-content-end">
-          <Navbar.Text>
-            <span className="white-icon">
-              <HelpDialog></HelpDialog>
-              <Button
-                className="header-button"
-                onClick={this.props.onShowDataClick}
-              >
-                <FontAwesomeIcon size="1.5x" icon={faCode} />
-              </Button>
-            </span>
-          </Navbar.Text>
-        </Navbar.Collapse>
-      </Navbar>
-    );
-  }
-}
+import { faCode, faQuestionCircle } from "@fortawesome/free-solid-svg-icons";
 
 function HelpDialog() {
   const [show, setShow] = useState(false);
 
-  const handleClose = () => setShow(false);
-  const handleShow = () => setShow(true);
+  const handleClose = useCallback(() => setShow(false), []);
+  const handleShow = useCallback(() => setShow(true), []);
 
   return (
     <>
-      <Button className="header-button" variant="primary" onClick={handleShow}>
+      <Button
+        className="header-button"
+        variant="primary"
+        onClick={handleShow}
+        aria-label="Hilfe anzeigen"
+      >
         <FontAwesomeIcon size="1.5x" icon={faQuestionCircle} />
       </Button>
 
@@ -96,4 +60,4 @@ function HelpDialog() {
   );
 }
 
-export default Header;
+export default HelpDialog;

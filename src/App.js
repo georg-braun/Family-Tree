@@ -1,85 +1,58 @@
-import React from "react";
+import React, { useCallback, useState } from "react";
 import "./App.css";
-import FamilyDTree from "./FamilyDTree.js";
 import JSONInput from "react-json-editor-ajrm";
 import locale from "react-json-editor-ajrm/locale/en";
+import GraphToDTreeConverter from "graphtodtreeconverter";
+import Header from "./components/Header";
+import FamilyTree from "./components/FamilyTree";
+import FamilyGraphData from "./FamilyData.json";
 
-import Header from "./Header.js";
-const GraphToDTreeConverter = require("graphtodtreeconverter");
+const INITIAL_ROOT_ID = 156;
+const EDITOR_COLORS = { string: "#DAA520" };
 
-var FamilyGraphData = require("./FamilyData.json");
-const initialFamilyTreeRootId = 156;
+function App() {
+  const [familyRelations, setFamilyRelations] = useState(() =>
+    GraphToDTreeConverter(FamilyGraphData, INITIAL_ROOT_ID)
+  );
+  const [showEditor, setShowEditor] = useState(false);
 
-class App extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = {
-      familyRelations: GraphToDTreeConverter(
-        FamilyGraphData,
-        initialFamilyTreeRootId
-      ),
-      showEditor: false,
-      showFullscreen: true
-    };
+  const handlePersonSelect = useCallback((personId) => {
+    setFamilyRelations(GraphToDTreeConverter(FamilyGraphData, personId));
+  }, []);
 
-    this.handleJsonValueChange = this.handleJsonValueChange.bind(this);
-    this.handleNodeClick = this.handleNodeClick.bind(this);
-    this.handleHeaderShowDataClick = this.handleHeaderShowDataClick.bind(this);
-  }
+  const handleJsonValueChange = useCallback((event) => {
+    setFamilyRelations(event.jsObject);
+  }, []);
 
-  handleJsonValueChange(event) {
-    this.setState({ familyRelations: event.jsObject });
-  }
+  const handleToggleEditor = useCallback(() => {
+    setShowEditor((visible) => !visible);
+  }, []);
 
-  handleNodeClick(name, extras) {
-    console.log(name + " " + extras.id);
-    this.setState({
-      familyRelations: GraphToDTreeConverter(FamilyGraphData, extras.id)
-    });
-  }
+  return (
+    <div>
+      <Header onShowDataClick={handleToggleEditor} />
 
-  handleHeaderShowDataClick(event) {
-    this.setState({ showEditor: !this.state.showEditor });
-  }
-
-  render() {
-    var hJsonEditor = undefined;
-    if (this.state.showEditor) {
-      hJsonEditor = (
+      {showEditor && (
         <JSONInput
-          className="test"
-          placeholder={this.state.familyRelations} // data to display
+          placeholder={familyRelations}
           theme="dark_vscode_tribute"
           locale={locale}
-          colors={{
-            string: "#DAA520" // overrides theme colors with whatever color value you want
-          }}
+          colors={EDITOR_COLORS}
           height="300px"
           width="99vw"
-          onChange={this.handleJsonValueChange}
+          onChange={handleJsonValueChange}
         />
-      );
-    }
+      )}
 
-    var hGraph = (
       <div className="center-text fullscreen">
-        <FamilyDTree
-          data={this.state.familyRelations}
+        <FamilyTree
+          data={familyRelations}
           persons={FamilyGraphData.persons}
-          onNodeClick={this.handleNodeClick}
-          height={window.innerHeight}
+          onPersonSelect={handlePersonSelect}
         />
       </div>
-    );
-
-    return (
-      <div>
-        <Header onShowDataClick={this.handleHeaderShowDataClick}></Header>
-        {hJsonEditor}
-        {hGraph}
-      </div>
-    );
-  }
+    </div>
+  );
 }
 
 export default App;
