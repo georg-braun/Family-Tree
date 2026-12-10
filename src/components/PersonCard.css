@@ -113,6 +113,37 @@
   font-weight: 600;
 }
 
+/* Edit affordance on a person tile */
+.family-node-edit {
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.family-node-person:hover .family-node-edit,
+.family-node-edit:focus-visible {
+  opacity: 1;
+}
+
+.family-node-edit circle {
+  fill: #ffffff;
+  stroke: #cbd5e1;
+  stroke-width: 1px;
+}
+
+.family-node-edit-icon {
+  fill: #64748b;
+  stroke: none;
+}
+
+.family-node-edit:focus-visible {
+  outline: none;
+}
+
+.family-node-edit:focus-visible circle {
+  stroke: #7c3aed;
+  stroke-width: 2px;
+}
+
 .family-node-person:focus-visible {
   outline: none;
 }

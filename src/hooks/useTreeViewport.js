@@ -49,6 +49,18 @@ export default function useTreeViewport(containerRef, focusPersonId, bounds) {
     centerFocus();
   }, [focusPersonId, centerFocus]);
 
+  // Recenter when the available tree area changes, e.g. when the editor opens.
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === "undefined") {
+      return undefined;
+    }
+
+    const resizeObserver = new ResizeObserver(() => centerFocus());
+    resizeObserver.observe(container);
+    return () => resizeObserver.disconnect();
+  }, [containerRef, centerFocus]);
+
   // Wheel zoom around the pointer position.
   useEffect(() => {
     const container = containerRef.current;

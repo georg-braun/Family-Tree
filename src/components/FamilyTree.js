@@ -10,7 +10,12 @@ import { buildLinkPath, getLayoutBounds, layoutRenderModel } from "../lib/render
 import { NODE_WIDTH } from "../lib/layout";
 import "./FamilyTree.css";
 
-function FamilyTree({ graph, focusPersonId, onFocusChange }) {
+function FamilyTree({
+  graph,
+  focusPersonId,
+  onFocusChange,
+  onEditPerson,
+}) {
   const containerRef = useRef(null);
 
   const renderModel = useMemo(
@@ -114,6 +119,7 @@ function FamilyTree({ graph, focusPersonId, onFocusChange }) {
                     isRoot={node.id === focusId}
                     alternativeRoot={false}
                     onSelect={handleSelectPerson}
+                    onEdit={onEditPerson}
                   />
                 </g>
               );

@@ -18,6 +18,7 @@ function PersonCard({
   isRoot = false,
   alternativeRoot = false,
   onSelect,
+  onEdit,
 }) {
   const genderClass = getGenderClass(gender);
   const top = -NODE_HEIGHT / 2;
@@ -120,6 +121,39 @@ function PersonCard({
         <tspan className="family-node-date-label">†</tspan>
         <tspan dx="5">{truncate(deathDate, 14)}</tspan>
       </text>
+
+      {onEdit && (
+        <g
+          className="family-node-edit"
+          role="button"
+          tabIndex={0}
+          aria-label="Person bearbeiten"
+          onClick={(event) => {
+            event.stopPropagation();
+            onEdit(personId);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              event.stopPropagation();
+              onEdit(personId);
+            }
+          }}
+        >
+          <circle
+            cx={x + NODE_WIDTH - 17}
+            cy={top + NODE_HEIGHT - 17}
+            r={9}
+          />
+          <path
+            className="family-node-edit-icon"
+            d="M -4 4 L -3 0 L 3 -6 L 5 -4 L -1 2 Z"
+            transform={`translate(${x + NODE_WIDTH - 17}, ${
+              top + NODE_HEIGHT - 17
+            })`}
+          />
+        </g>
+      )}
 
       {alternativeRoot && (
         <title>

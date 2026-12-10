@@ -8,6 +8,22 @@
   text-align: center;
 }
 
+.app-main {
+  display: flex;
+  align-items: stretch;
+}
+
+.app-tree {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .app-main {
+    position: relative;
+  }
+}
+
 .header {
   height: 100%;
   background-color: aqua;

@@ -2,10 +2,15 @@ import React, { memo } from "react";
 import Navbar from "react-bootstrap/Navbar";
 import Button from "react-bootstrap/Button";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faCode, faTree } from "@fortawesome/free-solid-svg-icons";
+import {
+  faCode,
+  faDownload,
+  faPen,
+  faTree,
+} from "@fortawesome/free-solid-svg-icons";
 import HelpDialog from "./HelpDialog";
 
-function Header({ onShowDataClick }) {
+function Header({ onShowDataClick, onEditPerson, onDownloadData }) {
   return (
     <Navbar expand="md" bg="dark">
       <Navbar.Brand>
@@ -24,6 +29,24 @@ function Header({ onShowDataClick }) {
         <Navbar.Text>
           <span className="white-icon">
             <HelpDialog />
+            {onEditPerson && (
+              <Button
+                className="header-button"
+                onClick={onEditPerson}
+                aria-label="Person bearbeiten"
+              >
+                <FontAwesomeIcon size="1.5x" icon={faPen} />
+              </Button>
+            )}
+            {onDownloadData && (
+              <Button
+                className="header-button"
+                onClick={onDownloadData}
+                aria-label="JSON herunterladen"
+              >
+                <FontAwesomeIcon size="1.5x" icon={faDownload} />
+              </Button>
+            )}
             <Button
               className="header-button"
               onClick={onShowDataClick}
