@@ -100,7 +100,13 @@ function FamilyTree({
 
             {layout.nodes.map(({ node }, index) => {
               if (node.type === "union") {
-                return <UnionNode key={`union-${index}`} node={node} />;
+                return (
+                  <UnionNode
+                    key={`union-${index}`}
+                    node={node}
+                    onSelectPerson={handleSelectPerson}
+                  />
+                );
               }
 
               return (

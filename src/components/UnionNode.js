@@ -15,15 +15,46 @@ function getUnionLabel(node) {
     : "Unbekannt";
 }
 
-function UnionNode({ node }) {
+function UnionNode({ node, onSelectPerson }) {
   const label = getUnionLabel(node);
+  const selectable =
+    node.kind === "descendant" && Boolean(node.partner) && Boolean(onSelectPerson);
+
+  const handleSelect = () => {
+    if (selectable) {
+      onSelectPerson(node.partner.id);
+    }
+  };
+
+  const handleKeyDown = (event) => {
+    if (selectable && (event.key === "Enter" || event.key === " ")) {
+      event.preventDefault();
+      handleSelect();
+    }
+  };
 
   return (
     <g
-      className="family-tree-union"
+      className={[
+        "family-tree-union",
+        selectable ? "is-selectable" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       transform={`translate(${node.x},${node.y})`}
+      role={selectable ? "button" : undefined}
+      tabIndex={selectable ? 0 : undefined}
+      aria-label={
+        selectable ? `${label} als Ausgangsperson wählen` : undefined
+      }
+      onClick={handleSelect}
+      onKeyDown={handleKeyDown}
     >
-      <title>{label}</title>
+      <title>
+        {selectable
+          ? `${label} als Ausgangsperson wählen`
+          : label}
+      </title>
       <rect
         x={-UNION_WIDTH / 2}
         y={-UNION_HEIGHT / 2}

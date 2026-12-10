@@ -72,4 +72,6 @@ Der Graph aus `persons` und `connections` ist die einzige persistierte Struktur.
 - Nachkommen: Kinder, Enkel, … (nach unten)
 - Partnerschaften: als kompakte Union-Knoten zwischen Person und Kindern
 
+Die Union-Knoten zu den Kindern sind anklickbar und setzen die jeweilige Partner-Person als neuen Ursprung der Darstellung.
+
 Das Render-Modell wird nicht zurückgeschrieben. Änderungen am Graph führen zu einer Neuberechnung der Darstellung.

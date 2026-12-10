@@ -40,6 +40,28 @@
   font-weight: 600;
 }
 
+.family-tree-union.is-selectable {
+  cursor: pointer;
+}
+
+.family-tree-union.is-selectable:hover rect {
+  fill: #ede9fe;
+  stroke: #7c3aed;
+}
+
+.family-tree-union.is-selectable:hover text {
+  fill: #5b21b6;
+}
+
+.family-tree-union.is-selectable:focus-visible {
+  outline: none;
+}
+
+.family-tree-union.is-selectable:focus-visible rect {
+  stroke: #7c3aed;
+  stroke-width: 2px;
+}
+
 /* Zoom controls */
 .family-tree-controls {
   position: absolute;
