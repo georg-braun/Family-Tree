@@ -1,20 +1,85 @@
-/* Container of the react-d3-tree instance */
+/* Container of the family tree */
 .family-tree-container {
   position: relative;
   width: 100%;
   height: 90vh;
+  overflow: hidden;
   background: #f8fafc;
+  cursor: grab;
+  touch-action: none;
 }
 
-.family-tree-container .rd3t-svg {
+.family-tree-container:active {
+  cursor: grabbing;
+}
+
+.family-tree-svg {
   display: block;
   width: 100%;
   height: 100%;
 }
 
-/* Links between the generations, styled by react-d3-tree */
-#graph .rd3t-link {
+.family-tree-link {
   fill: none;
   stroke: #cbd5e1;
   stroke-width: 1.5px;
+}
+
+/* Compact node that represents a partnership */
+.family-tree-union rect {
+  fill: #f1f5f9;
+  stroke: #cbd5e1;
+  stroke-width: 1px;
+}
+
+.family-tree-union text {
+  fill: #475569;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Zoom controls */
+.family-tree-controls {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.family-tree-controls button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+}
+
+.family-tree-controls button:hover {
+  background: #f8fafc;
+}
+
+.family-tree-controls button:focus-visible {
+  outline: 2px solid #7c3aed;
+  outline-offset: 2px;
+}
+
+.family-tree-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  color: #64748b;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+    Arial, sans-serif;
+  text-align: center;
 }

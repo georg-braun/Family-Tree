@@ -1,179 +1,188 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import {
-  getVisibleCenter,
-  parseTranslate,
-  parseTranslateAndScale,
-} from "../lib/treeView";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { getVisibleArea, getVisibleCenter } from "../lib/treeView";
 
-const INITIAL_ZOOM = 0.7;
-const FOCUS_MIN_ZOOM = 0.8;
-const FOCUS_MAX_ZOOM = 1.5;
-const MAX_FOCUS_ATTEMPTS = 60;
+const MIN_SCALE = 0.2;
+const MAX_SCALE = 2;
+const DEFAULT_SCALE = 0.7;
+const FOCUS_MIN_SCALE = 0.8;
 
-/**
- * Keeps the family tree viewport centered and provides helpers to focus a
- * person tile. Whenever `treeData` changes, the view is reset and the new
- * hierarchy is centered in the visible area.
- */
-export default function useTreeViewport(containerRef, treeData) {
-  const pendingFocusRef = useRef(null);
+const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+const isOverlayTarget = (target) =>
+  target instanceof Element &&
+  Boolean(target.closest(".family-tree-search, .family-tree-controls"));
+
+export default function useTreeViewport(containerRef, focusPersonId, bounds) {
   const [view, setView] = useState({
-    zoom: INITIAL_ZOOM,
-    translate: { x: 0, y: 0 },
+    x: 0,
+    y: 0,
+    scale: DEFAULT_SCALE,
   });
-  const [treeKey, setTreeKey] = useState(0);
-  const [pendingFocusId, setPendingFocusId] = useState(null);
+  const dragRef = useRef(null);
 
-  const centerOnPerson = useCallback((personId) => {
+  const centerFocus = useCallback(() => {
     const container = containerRef.current;
     if (!container) {
-      return false;
+      return;
     }
 
-    const element = container.querySelector(
-      `[data-person-id="${personId}"]`
-    );
-    const nodeElement = element && element.closest("g[id]");
-    const treeElement = container.querySelector(".rd3t-g");
+    const area = getVisibleArea(container);
+    const spaceAbove = bounds ? Math.abs(Math.min(0, bounds.minY)) : 0;
+    const spaceBelow = bounds ? Math.max(0, bounds.maxY) : 0;
 
-    if (!element || !nodeElement || !treeElement) {
-      return false;
+    let verticalRatio = 0.5;
+    if (spaceAbove === 0 && spaceBelow > 0) {
+      verticalRatio = 0.35;
+    } else if (spaceBelow === 0 && spaceAbove > 0) {
+      verticalRatio = 0.65;
     }
-
-    const nodePosition = parseTranslate(
-      nodeElement.getAttribute("transform")
-    );
-    const currentView = parseTranslateAndScale(
-      treeElement.getAttribute("transform")
-    );
-
-    if (!nodePosition || !currentView) {
-      return false;
-    }
-
-    let localCenter = { x: 0, y: 0 };
-    try {
-      const bbox = element.getBBox();
-      localCenter = {
-        x: bbox.x + bbox.width / 2,
-        y: bbox.y + bbox.height / 2,
-      };
-    } catch (error) {
-      // Ignore and use the node origin as fallback.
-    }
-
-    const center = getVisibleCenter(container);
-    const scale = Math.min(
-      Math.max(currentView.scale, FOCUS_MIN_ZOOM),
-      FOCUS_MAX_ZOOM
-    );
 
     setView({
-      zoom: scale,
-      translate: {
-        x: center.x - (nodePosition.x + localCenter.x) * scale,
-        y: center.y - (nodePosition.y + localCenter.y) * scale,
-      },
+      x: area.centerX,
+      y: area.centerY - (0.5 - verticalRatio) * area.height,
+      scale: DEFAULT_SCALE,
     });
+  }, [containerRef, bounds]);
 
-    return true;
-  }, [containerRef]);
-
-  /**
-   * Marks a person to be centered once the tree has been rebuilt for them.
-   */
-  const focusAfterUpdate = useCallback((personId) => {
-    pendingFocusRef.current = personId;
-    setPendingFocusId(personId);
-  }, []);
-
-  // Center a new hierarchy as soon as its data has been rendered.
+  // A new focus person is always centered in the visible area.
   useLayoutEffect(() => {
+    centerFocus();
+  }, [focusPersonId, centerFocus]);
+
+  // Wheel zoom around the pointer position.
+  useEffect(() => {
     const container = containerRef.current;
     if (!container) {
       return undefined;
     }
 
-    if (pendingFocusRef.current === null) {
-      const center = getVisibleCenter(container);
-      setView({
-        zoom: INITIAL_ZOOM,
-        translate: { x: center.x, y: center.y },
+    const handleWheel = (event) => {
+      if (isOverlayTarget(event.target)) {
+        return;
+      }
+
+      event.preventDefault();
+      const rect = container.getBoundingClientRect();
+      const pointerX = event.clientX - rect.left;
+      const pointerY = event.clientY - rect.top;
+
+      setView((current) => {
+        const factor = event.deltaY < 0 ? 1.1 : 0.9;
+        const scale = clamp(current.scale * factor, MIN_SCALE, MAX_SCALE);
+        const ratio = scale / current.scale;
+
+        return {
+          scale,
+          x: pointerX - (pointerX - current.x) * ratio,
+          y: pointerY - (pointerY - current.y) * ratio,
+        };
       });
-      setTreeKey((key) => key + 1);
-    }
-
-    const recenterRoot = () => {
-      if (pendingFocusRef.current !== null) {
-        return;
-      }
-      const center = getVisibleCenter(container);
-      setView((current) => ({
-        ...current,
-        translate: { x: center.x, y: center.y },
-      }));
     };
 
-    let resizeObserver;
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(recenterRoot);
-      resizeObserver.observe(container);
-    } else {
-      window.addEventListener("resize", recenterRoot);
-    }
+    container.addEventListener("wheel", handleWheel, { passive: false });
+    return () => container.removeEventListener("wheel", handleWheel);
+  }, [containerRef]);
 
-    return () => {
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-      } else {
-        window.removeEventListener("resize", recenterRoot);
-      }
-    };
-  }, [containerRef, treeData]);
-
-  // Center on a person after the tree for them has been built.
-  useLayoutEffect(() => {
-    if (pendingFocusId === null) {
-      return undefined;
-    }
-
-    let frame;
-    let attempts = 0;
-
-    const tryFocus = () => {
-      if (centerOnPerson(pendingFocusId)) {
-        pendingFocusRef.current = null;
-        setPendingFocusId(null);
-        return;
-      }
-
-      attempts += 1;
-      if (attempts < MAX_FOCUS_ATTEMPTS) {
-        frame = window.requestAnimationFrame(tryFocus);
-        return;
-      }
-
-      pendingFocusRef.current = null;
-      setPendingFocusId(null);
-
+  const centerOnPoint = useCallback(
+    (point) => {
       const container = containerRef.current;
-      if (container) {
-        const center = getVisibleCenter(container);
-        setView({
-          zoom: INITIAL_ZOOM,
-          translate: { x: center.x, y: center.y },
-        });
-        setTreeKey((key) => key + 1);
+      if (!container) {
+        return;
       }
-    };
 
-    tryFocus();
-    return () => {
-      if (frame) {
-        window.cancelAnimationFrame(frame);
+      const center = getVisibleCenter(container);
+      setView((current) => {
+        const scale = Math.max(current.scale, FOCUS_MIN_SCALE);
+        return {
+          scale,
+          x: center.x - point.x * scale,
+          y: center.y - point.y * scale,
+        };
+      });
+    },
+    [containerRef]
+  );
+
+  const zoomBy = useCallback(
+    (factor) => {
+      const container = containerRef.current;
+      if (!container) {
+        return;
       }
-    };
-  }, [pendingFocusId, treeData, centerOnPerson, containerRef]);
 
-  return { view, treeKey, centerOnPerson, focusAfterUpdate };
+      const center = getVisibleCenter(container);
+      setView((current) => {
+        const scale = clamp(current.scale * factor, MIN_SCALE, MAX_SCALE);
+        const ratio = scale / current.scale;
+
+        return {
+          scale,
+          x: center.x - (center.x - current.x) * ratio,
+          y: center.y - (center.y - current.y) * ratio,
+        };
+      });
+    },
+    [containerRef]
+  );
+
+  const zoomIn = useCallback(() => zoomBy(1.2), [zoomBy]);
+  const zoomOut = useCallback(() => zoomBy(1 / 1.2), [zoomBy]);
+
+  const handlePointerDown = useCallback(
+    (event) => {
+      if (event.button !== 0 || isOverlayTarget(event.target)) {
+        return;
+      }
+
+      if (
+        event.target instanceof Element &&
+        event.target.closest("[data-person-id], .family-tree-union")
+      ) {
+        return;
+      }
+
+      dragRef.current = {
+        startX: event.clientX,
+        startY: event.clientY,
+        originX: view.x,
+        originY: view.y,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    [view.x, view.y]
+  );
+
+  const handlePointerMove = useCallback((event) => {
+    const drag = dragRef.current;
+    if (!drag) {
+      return;
+    }
+
+    setView((current) => ({
+      ...current,
+      x: drag.originX + (event.clientX - drag.startX),
+      y: drag.originY + (event.clientY - drag.startY),
+    }));
+  }, []);
+
+  const handlePointerUp = useCallback((event) => {
+    dragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  }, []);
+
+  return {
+    view,
+    centerOnPoint,
+    zoomIn,
+    zoomOut,
+    resetView: centerFocus,
+    handlers: {
+      onPointerDown: handlePointerDown,
+      onPointerMove: handlePointerMove,
+      onPointerUp: handlePointerUp,
+      onPointerCancel: handlePointerUp,
+    },
+  };
 }

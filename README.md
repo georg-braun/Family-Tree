@@ -1,16 +1,16 @@
 # Familienstammbaum
 
-Darstellung eines Familienstammbaums mit der Möglichkeit zwischen verschiedenen Stammbäumen zu wechseln.![stammbaum-preview](./doc/stammbaum-preview.jpg)
+Darstellung eines Familienstammbaums auf Basis einer Graph-Struktur.![stammbaum-preview](./doc/stammbaum-preview.jpg)
 
-Um Familienstammbäume überschneidungsfrei darzustellen kann nur eine Familienseite verfolgt werden. Das Verfolgen mehrerer Familienseiten in einer Darstellung ohne Überschneidungen ist nicht möglich. 
-
-Auch in dem hier entwickelten Stammbaum ist es nur möglich eine Familienseite darzustellen. Wenn jedoch ausreichend Informationen hinterlegt sind kann zwischen verschiedenen Familienseiten gewechselt werden und ein angepasster Familienstammbaum wird dargestellt. 
+Die Daten liegen als Graph aus Personen und Verbindungen vor. Für die Darstellung wird eine Fokus-Person als Ursprung gewählt. Von dort werden die Vorfahren nach oben und die Nachkommen nach unten dargestellt. Mehrere Partnerschaften pro Person werden unterstützt.
 
 ## Verwendung
 
 Die für die Darstellung notwendigen Daten sind in der Datei `src/FamilyData.json` gepflegt und persistiert. Es ist zwar möglich zur Laufzeit die Datenbasis anzupassen, jedoch findet keine Persistierung dieser Änderungen statt.
 
-Nach einem Wechsel des Stammbaums wird die neue Hierarchie automatisch im sichtbaren Bereich zentriert. Über das Suchfeld oben links lässt sich nach Personen suchen; die Ansicht springt zur gefundenen Person. Liegt die Person nicht im aktuellen Stammbaum, wird der passende Stammbaum neu aufgebaut.
+Ein Klick auf eine Person setzt sie als neuen Ursprung der Darstellung. Über das Suchfeld oben links lässt sich nach Personen suchen; die Ansicht springt zur gefundenen Person bzw. baut die Darstellung um sie herum neu auf.
+
+Der JSON-Editor (Code-Symbol in der Kopfzeile) zeigt die zugrunde liegende Graph-Struktur und erlaubt einen Roh-Editor-Modus.
 
 ### Personen-Daten
 
@@ -31,27 +31,41 @@ Jede Person benötigt `id`, `name` und `gender`. Optional können weitere Angabe
 - `firstName` / `lastName` sind optional. Fehlen sie, werden sie aus `name` abgeleitet (z. B. `"Renate geb. Rosarius"` → Vorname `Renate`, Nachname `Rosarius`).
 - `birthDate` / `deathDate` sind optional. ISO-Daten (`YYYY-MM-DD`) werden als `DD.MM.YYYY` angezeigt; fehlende Werte erscheinen als `–`. Alternativ werden `geburtsdatum` / `sterbedatum` akzeptiert.
 
+### Beziehungen
+
+Beziehungen werden über `connections` modelliert:
+
+```json
+{
+  "partner1Id": 0,
+  "partner2Id": 1,
+  "childrenIds": [2, 3]
+}
+```
+
+- Eine Person kann in beliebig vielen Connections als Partner vorkommen (mehrere Partnerschaften).
+- Ein Kind gehört zu genau einer Connection.
+- Die IDs müssen nicht lückenlos sein.
+
 ## Technische Details
 
 ### Projektstruktur
 
-- `src/components/` – React-Komponenten: `Header`, `HelpDialog`, `FamilyTree`, `FamilyNode`, `PersonCard` und `PersonSearch`
-- `src/hooks/` – `useTreeViewport` für Zentrierung, Zoom und Fokus auf Personen
-- `src/lib/` – Hilfsfunktionen für Personendaten, Layout und Baum-Viewport
+- `src/components/` – React-Komponenten: `Header`, `HelpDialog`, `FamilyTree`, `PersonCard`, `PersonSearch` und `UnionNode`
+- `src/hooks/` – `useTreeViewport` für Zentrierung, Zoom und Pan
+- `src/lib/` – Graph-Aufbereitung (`familyGraph`), Layout (`renderLayout`), Personendaten (`person`), Viewport-Helfer (`treeView`) und Layout-Konstanten (`layout`)
 
 ### Verwendete Komponenten
 
-Im Kern der Anwendung wird die Visualisierungsbibliothek D3 für die Darstellung des Baums genutzt. Die Darstellung erfolgt mit der React-Komponente react-d3-tree (https://github.com/bkrem/react-d3-tree), die auf D3 aufsetzt.
+Die Darstellung wird als eigenes SVG-Layout mit React gerendert. Es werden keine externen Tree-Rendering-Bibliotheken benötigt.
 
-Für die Gestaltung der Seite und die Einbettung der Bibliothek wird React verwendet.
+### Datenhaltung und Rendering
 
-### Anpassung der Datenhaltung
+Der Graph aus `persons` und `connections` ist die einzige persistierte Struktur. Für das Rendering wird daraus mit `buildRenderModel(graph, focusPersonId)` ein Render-Modell erzeugt:
 
-Die dTree Bibliothek erwartet eine hierarchischen Datenstruktur als Eingabe. Jedoch ist es nicht möglich Stammbäume mit mehreren Familienseiten in einer Baumstruktur zu pflegen. Für die Pflege solcher Stammbäume ist eine Graph-Datenstruktur notwendig.
+- Vorfahren: Eltern, Großeltern, … (nach oben)
+- Fokus-Person: Ursprung der Darstellung
+- Nachkommen: Kinder, Enkel, … (nach unten)
+- Partnerschaften: als kompakte Union-Knoten zwischen Person und Kindern
 
-Aus diesem Grund habe ich einen Konverter geschrieben der eine definierte Graph-Datenstruktur (siehe `src/FamilyData.json`) und einen selektieren Knoten (ID des Knoten) als Eingabe erwartet und aus diesen Parametern eine Baumstruktur erzeugt. Diese erzeugte Baumstruktur repräsentiert dann den Familienstammbaum des selektierten Knotens. Die vom Konverter erzeugte dTree-Struktur wird in der Anwendung in das von react-d3-tree erwartete Format überführt.
-
-Der Konverter GraphToDTreeConverter ist als NPM-Package verfügbar: https://www.npmjs.com/package/graphtodtreeconverter
-
-
-
+Das Render-Modell wird nicht zurückgeschrieben. Änderungen am Graph führen zu einer Neuberechnung der Darstellung.

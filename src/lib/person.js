@@ -110,65 +110,16 @@ export function matchesPerson(person, query) {
   return haystack.includes(needle);
 }
 
-export function getPersonFields(person, personsById = new Map()) {
-  const rawId =
-    person.extra && person.extra.id !== undefined ? person.extra.id : "";
-  const record = personsById.get(String(rawId)) || {};
-  const names = splitName(person.name || record.name, record);
+export function getPersonDetails(person) {
+  const names = splitName(person.name, person);
 
   return {
-    id: String(rawId),
-    gender: person.class || record.gender || "unknown",
+    id: String(person.id),
+    name: person.name || "",
+    gender: person.gender || "unknown",
     firstName: names.firstName,
     lastName: names.lastName,
-    birthDate: formatDate(record.birthDate ?? record.geburtsdatum),
-    deathDate: formatDate(record.deathDate ?? record.sterbedatum),
-  };
-}
-
-/**
- * Converts the dTree structure produced by `graphtodtreeconverter` into the
- * `RawNodeDatum` structure expected by react-d3-tree.
- *
- * A person and their spouse are represented by one node: the spouse is stored
- * in the node attributes and rendered next to the person by `FamilyNode`.
- */
-export function toRawNodeDatum(person, personsById = new Map()) {
-  const marriages = person.marriages || [];
-  const spouse = marriages.length > 0 ? marriages[0].spouse : undefined;
-  const fields = getPersonFields(person, personsById);
-
-  const attributes = {
-    id: fields.id,
-    gender: fields.gender,
-    firstName: fields.firstName,
-    lastName: fields.lastName,
-    birthDate: fields.birthDate,
-    deathDate: fields.deathDate,
-  };
-
-  if (spouse) {
-    const spouseFields = getPersonFields(spouse, personsById);
-    attributes.spouseId = spouseFields.id;
-    attributes.spouseName = spouse.name || "";
-    attributes.spouseGender = spouseFields.gender;
-    attributes.spouseFirstName = spouseFields.firstName;
-    attributes.spouseLastName = spouseFields.lastName;
-    attributes.spouseBirthDate = spouseFields.birthDate;
-    attributes.spouseDeathDate = spouseFields.deathDate;
-  }
-
-  return {
-    name: person.name || "",
-    attributes,
-    children: marriages.reduce(
-      (children, marriage) =>
-        children.concat(
-          (marriage.children || []).map((child) =>
-            toRawNodeDatum(child, personsById)
-          )
-        ),
-      []
-    ),
+    birthDate: formatDate(person.birthDate ?? person.geburtsdatum),
+    deathDate: formatDate(person.deathDate ?? person.sterbedatum),
   };
 }

@@ -1,10 +1,10 @@
 /* A person tile inside the tree */
-.family-node {
+.family-node-person {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
     Arial, sans-serif;
 }
 
-#graph .family-node text {
+#graph .family-node-person text {
   stroke: none;
 }
 
@@ -111,17 +111,6 @@
 .family-node-date-label {
   fill: #94a3b8;
   font-weight: 600;
-}
-
-/* Connection between two spouses */
-.family-node-marriage line {
-  stroke: #cbd5e1;
-  stroke-width: 1.5px;
-}
-
-.family-node-marriage circle {
-  fill: #cbd5e1;
-  stroke: none;
 }
 
 .family-node-person:focus-visible {

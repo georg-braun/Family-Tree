@@ -3,9 +3,9 @@ import {
   getDateRange,
   getDisplayName,
   getInitials,
+  getPersonDetails,
   matchesPerson,
   splitName,
-  toRawNodeDatum,
 } from "./person";
 
 describe("person helpers", () => {
@@ -71,60 +71,22 @@ describe("person helpers", () => {
     expect(matchesPerson(person, "x")).toBe(false);
   });
 
-  test("toRawNodeDatum maps person, spouse and children", () => {
-    const personsById = new Map([
-      [
-        "1",
-        {
-          id: 1,
-          name: "Otmar Braun",
-          birthDate: "1940-03-12",
-          deathDate: "2001-05-04",
-        },
-      ],
-      ["2", { id: 2, name: "Renate geb. Rosarius" }],
-      ["3", { id: 3, name: "Karina Braun" }],
-    ]);
-
-    const person = {
-      name: "Otmar Braun",
-      class: "man",
-      extra: { id: 1 },
-      marriages: [
-        {
-          spouse: {
-            name: "Renate geb. Rosarius",
-            class: "woman",
-            extra: { id: 2 },
-          },
-          children: [
-            {
-              name: "Karina Braun",
-              class: "woman",
-              extra: { id: 3 },
-            },
-          ],
-        },
-      ],
-    };
-
-    const result = toRawNodeDatum(person, personsById);
-
-    expect(result.attributes).toMatchObject({
-      id: "1",
-      firstName: "Otmar",
-      lastName: "Braun",
-      birthDate: "12.03.1940",
-      deathDate: "04.05.2001",
-      spouseId: "2",
-      spouseFirstName: "Renate",
-      spouseLastName: "Rosarius",
+  test("getPersonDetails maps a graph person", () => {
+    const details = getPersonDetails({
+      id: 1,
+      name: "Renate geb. Rosarius",
+      gender: "woman",
+      birthDate: "1942-11-08",
     });
-    expect(result.children).toHaveLength(1);
-    expect(result.children[0].attributes).toMatchObject({
-      id: "3",
-      firstName: "Karina",
-      lastName: "Braun",
+
+    expect(details).toEqual({
+      id: "1",
+      name: "Renate geb. Rosarius",
+      gender: "woman",
+      firstName: "Renate",
+      lastName: "Rosarius",
+      birthDate: "08.11.1942",
+      deathDate: "–",
     });
   });
 });

@@ -1,75 +1,129 @@
 import React, { useCallback, useMemo, useRef } from "react";
-import Tree from "react-d3-tree";
-import FamilyNode from "./FamilyNode";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faHouse, faMinus, faPlus } from "@fortawesome/free-solid-svg-icons";
+import PersonCard from "./PersonCard";
 import PersonSearch from "./PersonSearch";
+import UnionNode from "./UnionNode";
 import useTreeViewport from "../hooks/useTreeViewport";
-import { toRawNodeDatum } from "../lib/person";
+import { buildRenderModel } from "../lib/familyGraph";
+import { buildLinkPath, getLayoutBounds, layoutRenderModel } from "../lib/renderLayout";
+import { NODE_WIDTH } from "../lib/layout";
 import "./FamilyTree.css";
 
-const NODE_SIZE = { x: 360, y: 190 };
-const SEPARATION = { siblings: 1, nonSiblings: 1.4 };
-const SCALE_EXTENT = { min: 0.02, max: 2 };
-
-function FamilyTree({ data, persons, onPersonSelect }) {
+function FamilyTree({ graph, focusPersonId, onFocusChange }) {
   const containerRef = useRef(null);
 
-  const personsById = useMemo(() => {
-    const map = new Map();
-    (persons || []).forEach((person) => {
-      map.set(String(person.id), person);
-    });
-    return map;
-  }, [persons]);
-
-  const treeData = useMemo(
-    () => (data || []).map((person) => toRawNodeDatum(person, personsById)),
-    [data, personsById]
+  const renderModel = useMemo(
+    () => buildRenderModel(graph, focusPersonId),
+    [graph, focusPersonId]
   );
 
-  const { view, treeKey, centerOnPerson, focusAfterUpdate } = useTreeViewport(
-    containerRef,
-    treeData
+  const layout = useMemo(() => layoutRenderModel(renderModel), [renderModel]);
+  const focusId = String(focusPersonId);
+  const bounds = useMemo(
+    () => getLayoutBounds(layout.nodes, focusId),
+    [focusId, layout]
   );
 
-  const handlePersonSearch = useCallback(
+  const { view, handlers, centerOnPoint, zoomIn, zoomOut, resetView } =
+    useTreeViewport(containerRef, focusPersonId, bounds);
+
+  const handleSelectPerson = useCallback(
+    (personId) => {
+      onFocusChange(personId);
+    },
+    [onFocusChange]
+  );
+
+  const handleSearchSelect = useCallback(
     (person) => {
       const personId = String(person.id);
+      const point = layout.positions.get(personId);
 
-      if (centerOnPerson(personId)) {
+      if (point) {
+        centerOnPoint(point);
         return;
       }
 
-      focusAfterUpdate(personId);
-      onPersonSelect(person.id);
+      onFocusChange(personId);
     },
-    [centerOnPerson, focusAfterUpdate, onPersonSelect]
-  );
-
-  const renderCustomNodeElement = useCallback(
-    (nodeProps) => (
-      <FamilyNode {...nodeProps} onPersonSelect={onPersonSelect} />
-    ),
-    [onPersonSelect]
+    [centerOnPoint, layout, onFocusChange]
   );
 
   return (
-    <div id="graph" className="family-tree-container" ref={containerRef}>
-      <PersonSearch persons={persons} onSelect={handlePersonSearch} />
+    <div
+      id="graph"
+      className="family-tree-container"
+      ref={containerRef}
+      {...handlers}
+    >
+      <PersonSearch
+        persons={graph ? graph.persons : []}
+        onSelect={handleSearchSelect}
+      />
 
-      {treeData.length > 0 && (
-        <Tree
-          key={treeKey}
-          data={treeData}
-          orientation="vertical"
-          pathFunc="step"
-          collapsible={false}
-          nodeSize={NODE_SIZE}
-          separation={SEPARATION}
-          translate={view.translate}
-          zoom={view.zoom}
-          scaleExtent={SCALE_EXTENT}
-          renderCustomNodeElement={renderCustomNodeElement}
-        />
+      <div className="family-tree-controls">
+        <button type="button" onClick={zoomIn} aria-label="Vergrößern">
+          <FontAwesomeIcon icon={faPlus} />
+        </button>
+        <button type="button" onClick={zoomOut} aria-label="Verkleinern">
+          <FontAwesomeIcon icon={faMinus} />
+        </button>
+        <button
+          type="button"
+          onClick={resetView}
+          aria-label="Ansicht zurücksetzen"
+        >
+          <FontAwesomeIcon icon={faHouse} />
+        </button>
+      </div>
+
+      {renderModel ? (
+        <svg
+          className="family-tree-svg"
+          role="img"
+          aria-label="Familienstammbaum"
+        >
+          <g transform={`translate(${view.x},${view.y}) scale(${view.scale})`}>
+            {layout.links.map((link, index) => (
+              <path
+                key={`link-${index}`}
+                className="family-tree-link"
+                d={buildLinkPath(link.source, link.target)}
+              />
+            ))}
+
+            {layout.nodes.map(({ node }, index) => {
+              if (node.type === "union") {
+                return <UnionNode key={`union-${index}`} node={node} />;
+              }
+
+              return (
+                <g
+                  key={`person-${index}`}
+                  transform={`translate(${node.x},${node.y})`}
+                >
+                  <PersonCard
+                    personId={node.id}
+                    firstName={node.person.firstName}
+                    lastName={node.person.lastName}
+                    gender={node.person.gender}
+                    birthDate={node.person.birthDate}
+                    deathDate={node.person.deathDate}
+                    x={-NODE_WIDTH / 2}
+                    isRoot={node.id === focusId}
+                    alternativeRoot={false}
+                    onSelect={handleSelectPerson}
+                  />
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+      ) : (
+        <div className="family-tree-empty">
+          Keine Person ausgewählt. Bitte über die Suche eine Person wählen.
+        </div>
       )}
     </div>
   );
